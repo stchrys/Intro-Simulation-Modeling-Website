@@ -1,0 +1,22 @@
+/* css styles */
+
+
+/* Golden accent below navigation bar */
+.navbar {
+  border-bottom: 3px solid #E6B800;
+}
+
+/* Website logo */
+.navbar-logo {
+  max-height: 45px;
+}
+
+/* Heading colors */
+h1, h2, h3 {
+  color: #665200;
+}
+
+/* Hyperlinks */
+a {
+  color: #806600;
+}

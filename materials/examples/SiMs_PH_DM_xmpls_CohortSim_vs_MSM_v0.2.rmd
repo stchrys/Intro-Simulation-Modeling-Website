@@ -1,0 +1,1297 @@
+---
+title: "PHP2670: Simulation Models for Public Health Decision Making"
+author: "Stavroula A. Chrysanthopoulou, PhD"
+date: '`r format(Sys.time(), "%d %B, %Y")` '
+header-includes:
+- \usepackage{color}
+- \usepackage{geometry}
+- \usepackage{amsmath}
+- \usepackage{booktabs}
+- \usepackage{longtable}
+- \usepackage{lscape}
+- \usepackage{array}
+- \usepackage{multirow}
+- \usepackage{xcolor}
+- \usepackage{wrapfig}
+- \usepackage{float}
+- \usepackage{colortbl}
+- \usepackage{pdflscape}
+- \usepackage{tabu}
+- \usepackage{threeparttable}
+- \usepackage{threeparttablex}
+- \usepackage[normalem]{ulem}
+- \usepackage{makecell}
+- \usepackage[font=large]{caption}
+output:
+  bookdown::pdf_document2:
+    fig_caption: true
+    toc: yes
+    toc_depth: 5
+  citation_package: natbib
+  link-citations: yes
+  html_document:
+    toc: yes
+    toc_depth: '5'
+    df_print: paged
+editor_options: 
+  chunk_output_type: console
+---
+  
+  
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, cache = TRUE)
+library(latex2exp)
+library(tidyverse)
+```
+
+
+\pagebreak
+
+
+
+```{r}
+# ===================================================
+# All Rights Reserved © 2025 Stavroula Chrysanthopoulou
+#
+# This code and associated files are the intellectual property of
+# the author and are protected under copyright law.
+#
+# You may not copy, modify, distribute, or use this code
+# for commercial purposes without prior written permission
+# from the author.
+#
+# Any copying, distribution, modification, or use of this code
+# in any form, including academic, personal, or commercial purposes,
+# is strictly prohibited without prior written permission from the author.
+#
+# For academic or personal use, please provide proper citation
+# if you reference this code in publications or projects.
+# ===================================================
+
+```
+
+# Lecture : Markov Models 
+
+## Cohort-based simulation models
+
+
+Example presented in slides: model with 3 states.
+
+
+```{r, echo=FALSE, warning=FALSE, eval=FALSE, cache=TRUE}
+rm(list=ls())
+ls()
+
+# Transition probabilities
+# From state S0
+p00 = 0.6
+p01 = 0.2
+p02 = 1-p00-p01
+
+
+# From state S1
+p10 = 0
+p11 = 0.6
+p12 = 1-p10-p11
+
+
+# From state S2
+p20 = 0
+p21 = 0
+p22 = 1
+
+
+p0 <- c(p00, p01, p02)
+p0
+sum(p0)
+
+p1 <- c(p10, p11, p12)
+p1
+sum(p1)
+
+p2 <- c(p20, p21, p22)
+p2
+sum(p2)
+
+# Matrix of probabilities
+P = rbind(p0, p1, p2)
+P1 = P
+P1
+
+# For a simulated cohort of size N
+# Assuming all subjects start at State 0 
+N0=10000
+N1=0
+N2=0
+
+
+
+# Matrix of counts (number of subjects in each state after each cycle)
+# N: input cohort (at the beginning of the simulation period)
+N <- c(N0, N1, N2)
+N
+
+# Cohort after cycle 1
+Nnew <- N
+Nnew*P
+apply(Nnew*P, 2, sum)
+
+# Cohort after cycle 2
+Nnew <- apply(Nnew*P, 2, sum)
+Nnew
+Nnew*P
+apply(Nnew*P, 2, sum)
+
+
+# Suppose discrete time T (cycles ;  1 cycle == 1 time unit)
+# Simulate cohort movement through cycles (e.g., 1 cycle = 1yr)
+
+# Starting point: all individuals in state S0
+Nstart <- c(N0, N1, N2)
+Nstart
+
+# End of Cycle 1 
+  Nstart * P
+  Nnew <- apply(Nstart*P, 2, sum)
+  Nnew
+
+
+# End of Cycle 2
+  Nstart <- Nnew
+  Nstart
+  Nstart * P
+  Nnew <- apply(Nstart*P, 2, sum)
+  Nnew
+
+
+# End of Cycle 3
+  Nstart <- Nnew
+  Nstart
+  Nstart * P
+  Nnew <- apply(Nstart*P, 2, sum)
+  Nnew
+
+  
+# End of Cycle 4
+  Nstart <- Nnew
+  Nstart
+  Nstart * P
+  Nnew <- apply(Nstart*P, 2, sum)
+  Nnew
+
+
+# etc.
+# Simulation continues for a specific time period (i.e., after a specific number of cycles)
+# or until all the individuals in the cohort die. 
+
+
+
+
+# Information to record from the simulation (useful to solve decision analysis problems):
+# 1. number of individuals in each state at the end of each cycle
+# 2. number of cycles
+
+
+
+
+
+#%#  - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - #%# 
+#%#                                                                                                        #%# 
+#%# Create a function to simulate the process until everyone in the cohort goes to the S2="death" state -  #%# 
+#%#                                                                                                        #%# 
+#%#                                                                                           #%# 
+#%#  - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - #%# 
+
+cohort.sim <- function(N, probs)
+{
+# N : a vector with the # of subjects in each state at the beginning of the simulation period
+# N <- c(N0, N1, N2)
+# probs = P: matrix of transition probabilities
+
+Nstart <- N
+# End of Cycle i
+Nend  <-  Nstart * probs
+Nnew  <- apply(Nstart*probs, 2, sum)
+Nstart <- Nnew
+N = Nstart
+
+return(list("N"=N, "Nstart"=Nstart, "Nend"=Nend, "Nnew"=Nnew))
+}
+
+    # cohort.sim(N, probs=P)
+    # cohort.sim(N, probs=P)$Nnew[3]
+    # cohort.sim(N, probs=P)$Nstart
+
+
+
+# _______________________________________________________ #
+#                   IMPLEMENTATION:                       #
+# _______________________________________________________ #
+
+##################
+### EXAMPLE 1: ###
+# Starting cohort   N
+N <- c(N0, N1, N2)
+N
+
+# Transition probability matrix   P
+P1
+
+# Store results from each cycle in 'cohort.sim' dataframe:
+NN <- as.data.frame(cohort.sim(N, probs=P1)$Nnew)[F,]
+cycles = c()
+while ( round(cohort.sim(N, probs=P1)$Nnew[3])<9999.99 ) {
+ i= 1
+ N <- cohort.sim(N, probs=P1)$Nstart
+ cycles <- c(cycles, i)
+ NN <- rbind(NN, cohort.sim(N, probs=P1)$Nnew)
+  }
+# Number of cycles:
+sum(cycles)
+
+res <- data.frame(cumsum(cycles), NN)
+names(res) <- c("Cycle", "N0", "N1", "N2")
+res
+
+
+
+# Note: The end of the simulation can be determined in multiple ways:
+# - everyone in the starting cohort dies 
+# - until a pre-specified time point (total number of cycles)
+
+
+
+
+
+
+##################
+### EXAMPLE 2: ###
+# if the prob of death smaller - > more cycles until everyone "dies"
+# e.g., 
+p0 <- c(0.6, 0.35, 1-0.6-0.35)
+p1 <- c(0, 0.7, 0.3)
+p2 <- c(0, 0, 1)
+P2 = rbind(p0, p1, p2)
+P2
+
+
+N <- c(N0, N1, N2)
+N
+
+
+cycles = c()
+i= 1
+while ( round(cohort.sim(N, probs=P2)$Nnew[3])<9999.99 ) {
+ N <- cohort.sim(N, probs=P2)$Nstart
+ cycles <- c(cycles, 1)
+ cat(i,"\n")
+ i = i+1
+  }
+# Number of cycles:
+sum(cycles)
+
+
+
+
+
+
+
+##################
+### EXAMPLE 3: ###
+# same prob as in Example 1 
+# different starting states for the initial cohort - > fewer cycles as some individuals already closer to the "death" state
+# e.g., 
+P1
+
+N
+N3 <- c(1000, 9000, 0)
+N3
+
+
+cycles = c()
+i= 1
+while ( round(cohort.sim(N3, probs=P1)$Nnew[3])<9999.99 ) {
+ N3 <- cohort.sim(N3, probs=P1)$Nstart
+ cycles <- c(cycles, 1)
+ cat(i,"\n")
+ i = i+1
+  }
+# Number of cycles:
+sum(cycles)
+
+
+
+
+
+
+```
+
+
+
+
+
+
+# Lecture : Markov Models 
+
+## Monte Carlo simulations (MicroSimulation Model - MSM)
+
+### Discrete time MSM
+
+
+```{r}
+rm(list=ls())
+ls()
+# Simulate individual trajectories
+
+# Transition probabilities
+# From state S0
+p00 = 0.6
+p01 = 0.2
+p02 = 1-p00-p01
+
+# From state S1
+p10 = 0
+p11 = 0.6
+p12 = 1-p10-p11
+
+# From state S2
+p20 = 0
+p21 = 0
+p22 = 1
+
+
+p0 <- c(p00, p01, p02)
+sum(p0)
+
+p1 <- c(p10, p11, p12)
+sum(p1)
+
+p2 <- c(p20, p21, p22)
+sum(p0)
+
+# Matrix of probabilities
+P = rbind(p0, p1, p2)
+P
+
+
+# For a simulated cohort of size N
+N0=10000
+N1=0
+N2=0
+
+
+
+# One trajectory simulation:
+# If starting from state S0:
+u0 <- runif(1)
+if( u0 <=0.6 ) {ind <- c(1,0,0)} else 
+  if(u0>0.6 & u0<=0.8){ ind <- c(0,1,0) } else ind <- c(0,0,1)
+ind    
+
+
+# If starting from state S1:
+u1 <- runif(1)
+if( u1 <=0.6 ) {ind <- c(0,1,0)} else ind <- c(0,0,1)
+ind
+
+# What about u2 ?
+
+
+
+
+# Simulate an entire cohort of size N
+N0 = 10000      # assuming every individual starts at the disease free state S0
+
+set.seed(123173)
+res.all <- data.frame("id"=c(), "cycle"=c(), "S0"=c(), "S1"=c(), "S2"=c())
+
+for (j in 1:N0)   # simulate   j   individual trajectories for a total of N0 individuals
+{
+cat(j, "\n")
+
+# the first individual we assume that starts from State S0
+ind <- c(1,0,0)
+IND <- ind                # save indicators of state transitions within individual trajectories in IND
+cci <- c(1)
+i=1
+#   I run the simulation until every individual dies 
+while(!identical( ind , c(0,0,1) )) {
+ if (identical( ind , c(1,0,0) ) ){
+    u0 <- runif(1)
+    if( u0 <=0.6 ) {ind <- c(1,0,0)} else 
+    if(u0>0.6 & u0<=0.8){ ind <- c(0,1,0) } else ind <- c(0,0,1)
+  }     else   if ( identical( ind , c(0,1,0) ) ){        # if in S1
+                    u1 <- runif(1)
+                    if( u1 <=0.6 ) {ind <- c(0,1,0)} else ind <- c(0,0,1)
+                    }     else    ind <- c(0,0,1)           # if in S2 stays in this "absorbing" (Death) state
+ind <- ind
+cci <- c(cci, i+1)   # number of cycles
+IND <- rbind(IND, ind)
+i=i+1
+}
+# cci 
+# IND
+res.j <- data.frame(j, cci, IND)
+res.all <- rbind(res.all, res.j)
+
+}
+
+
+res.all[1:5,]
+names(res.all) <- c("id", "cycle", "S0", "S1", "S2")
+row.names(res.all) <- NULL
+
+res.all[1:30,]
+dim(res.all)
+# 47821   5
+max(res.all$id)     # 10000 individuals
+max(res.all$cycle)  # maximum time to event
+
+
+            # write.csv(res.all,"MSM_res_all_33.csv", row.names = F)
+            # write.csv(res.all,"MSM_res_all_123173.csv", row.names = F)
+            # res.all <- read.csv("MSM_res_all_33.csv", header = T)
+
+## Analyze the results from the MSM ##
+
+
+
+
+# ------------------------------------------------ #
+#           Plot Simulated Times to events         #
+# ------------------------------------------------ #
+
+rm(j ,res.j, t0.j, t1.j, t2.j, y)
+
+res.all[1:10,]
+table(res.all$cycle)
+hist(res.all$cycle)   # What does this plot presents? Any issues with this visualization?
+
+
+id.times <- aggregate(res.all$cycle, list(res.all$id), NROW)
+names(id.times) <- c("id", "cycle")
+id.times[1:5,]
+summary(id.times$cycle)
+hist(id.times$cycle)
+
+
+# Find individuals (id #) with specific # of cycles 
+# e.g.,
+which(id.times$cycle == 1)
+which(id.times$cycle == 2)
+which(id.times$cycle == 12)
+
+
+# - - - - - - - - - - - - - - - - - - - - - #
+#                                           #
+# Plot simulated individual trajectories:   #
+#                                           #
+# - - - - - - - - - - - - - - - - - - - - - #
+
+  # j-th (ID=9) individual trajectory
+  j=9
+  res.j <- res.all[res.all$id == j, ]
+  res.j     # starts at S0 and dies at the 2nd cycle
+  t0.j <- grep(1, res.j$S0)
+  t1.j <- grep(1, res.j$S1)
+  t2.j <- grep(1, res.j$S2)
+ 
+# X: Time axis
+tt <- seq(0, max(res.all$cycle), by=1)
+plot(x=tt, y=seq(0, length(tt)+1, length.out=length(tt)), pch=19, col="white",
+       ylab="", xlab="Time", yaxt="n", main =  "Simulating individual trajectories")
+  lines(c(0 , max(res.j$cycle) ), rep(y,2), lwd=2)
+    points(0, rep(y,1) , pch=124, cex=1.7)
+    # Time in S0
+    points(min(t0.j), rep(y,1) , pch=124, cex=1.7)
+    # Time in S1
+    points(max(t1.j), rep(y,1) , pch=124, cex=1.7, col="green")
+    # Time in S2
+    points(max(t2.j), rep(y,1) , pch=124, cex=1.7, col="red")
+  y=3 # position on the plot
+  axis(side=2, at=y, labels = paste("ID=", j), las=2)
+
+
+   
+
+
+  # j-th (ID=14) individual trajectory
+  j=14
+  res.j <- res.all[res.all$id == j, ]
+  res.j 
+  t0.j <- grep(1, res.j$S0)
+  t1.j <- grep(1, res.j$S1)
+  t2.j <- grep(1, res.j$S2)
+
+  lines(c(0 , max(res.j$cycle) ), rep(y,2), lwd=2)
+    points(0, rep(y,1) , pch=124, cex=1.7)
+    # Time in S0
+    points(min(t0.j), rep(y,1) , pch=124, cex=1.7)
+    # Time in S1
+    points(max(t1.j), rep(y,1) , pch=124, cex=1.7, col="green")
+    # Time in S2
+    points(max(t2.j), rep(y,1) , pch=124, cex=1.7, col="red")
+  y=5 # position on the plot
+  axis(side=2, at=y, labels = paste("ID=", j), las=2)
+
+
+
+
+#%#  - - - - - - - - - - - - - - - - - - - - - - - - - - - - #%#
+#%#     Function to add simulated trajectories in the plot   #%#
+
+# You need to first, call the plot() function to initialize the plot using e.g., the maximum simulated time: 
+tt <- seq(0, max(res.all$cycle), by=1)
+plot(x=tt, y=seq(0, length(tt)+1, length.out=length(tt)), pch=19, col="white",
+       ylab="", xlab="Time", yaxt="n", main =  "Simulating individual trajectories")
+
+# Function to plot selected simulated trajectories:
+plot.j <- function(j, dat, y)
+{
+res.j <- dat[dat$id == j, ]
+  t0.j <- grep(1, res.j$S0)
+  t1.j <- grep(1, res.j$S1)
+  t2.j <- grep(1, res.j$S2)
+ 
+  lines(c(0 , max(res.j$cycle) ), rep(y,2), lwd=2)
+    points(0, rep(y,1) , pch=124, cex=1.7)
+    # Time in S0
+    points(max(t0.j), rep(y,1) , pch=124, cex=1.7)
+    # Time in S1
+    points(max(t1.j), rep(y,1) , pch=124, cex=1.7, col="green")
+    # Time in S2
+    points(max(t2.j), rep(y,1) , pch=124, cex=1.7, col="red")
+  axis(side=2, at=y, labels = paste("ID=", j), las=2)
+
+}
+
+
+
+
+
+
+# par(oma=c(0,4.3,0,0))
+
+tt <- seq(0, max(res.all$cycle), by=1)
+plot(x=tt, y=seq(0, length(tt)+1, length.out=length(tt)), pch=19, col="white",
+       ylab="", xlab="Time (cycles)", yaxt="n", main =  "Simulating individual trajectories")
+  plot.j(j=9, dat=res.all, y=1)
+  plot.j(j=14, dat=res.all, y=3)
+  plot.j(j=10, dat=res.all, y=5)
+  plot.j(j=7,  dat=res.all, y=7)
+  plot.j(j=13, dat=res.all, y=9)
+  plot.j(j=161, dat=res.all, y=11)
+  plot.j(j=19, dat=res.all, y=13)
+  plot.j(j=1832, dat=res.all, y=15)
+  plot.j(j=241, dat=res.all, y=17)
+  plot.j(j=31, dat=res.all, y=19)
+  plot.j(j=22, dat=res.all, y=21)
+  plot.j(j=9917, dat=res.all, y=23)
+
+
+
+
+```
+
+
+
+
+
+
+
+
+
+### Continuous time MSM
+
+
+```{r}
+rm(list=ls())
+ls()
+
+# Simulate multiple trajectories
+# Results
+# 
+set.seed(33)
+N=10000        # cohort size 
+Tpred <- 10    # prediction period
+t01 <- rexp(N, 0.125)         # simulated time to transition from S0 to S1
+t02 <- rweibull(N, 1.7, 5.4)  # simulated time to transition from S0 to S2
+t12 <- rexp(N, 1.37)          # simulated time to transition from S1 to S2
+Ttraj <- data.frame("Tpred"=Tpred, "T01"=t01, "T02"=t02, "T12"=t12, "S0"=NA, "S1"=NA, "S2"=NA)
+
+# Simulated times to events
+Ttraj[1:10,]
+
+# Based on simulated times to event derive individual trajectories (indicate state transitions for each individual)
+attach(Ttraj)
+Ttraj$S0    <- 1*(Tpred < T01 & T01<T02 | Tpred > T02 & T01>T02 | Tpred < T02 & T01>T02)
+Ttraj$S1    <- 1*(T02>T01 & Tpred>T01)
+Ttraj$S2    <- 1*(Tpred>T02 & T02<T01 |  T01<T02 & Tpred>T01+T12)
+detach(Ttraj)
+Ttraj[1:10,]
+
+
+attach(Ttraj)
+Ttraj$Scens    <- 1*(S2==0)
+detach(Ttraj)
+
+Ttraj[1:10,]    # What does each column in 'Traj' represent?
+
+                    # write.csv(Ttraj,"Ttraj_33.csv", row.names = F)
+
+
+
+# ________________________________________________ #
+#                                                  #
+# Exploring the simulated data / Validity checks : #
+#                                                  #
+# ________________________________________________ #
+
+Ttraj$SSS <- paste(Ttraj$S0,Ttraj$S1,Ttraj$S2, sep = "")
+table(Ttraj$SSS)
+table(Ttraj$S2, Ttraj$Scens)
+table(Ttraj$S0, Ttraj$S1, Ttraj$S2)
+
+table(Ttraj$S0)
+table(Ttraj$S1)
+table(Ttraj$S2)
+table(Ttraj$Scens)
+
+Ttraj[which({Ttraj$S0 + Ttraj$S1 + Ttraj$S2 ==2} ),][1:10,]
+Ttraj[which({Ttraj$S2 ==0} ),][1:10,]
+
+dim(Ttraj)
+Ttraj[1:10,]
+
+
+# Create Time to event Variables : 
+table(Ttraj$SSS)
+Ttraj$T0end <- NA
+Ttraj$T0end[which(Ttraj$SSS %in% c("100", "010"))]  <- Ttraj$Tpred[which(Ttraj$SSS  %in% c("100", "010"))]
+Ttraj$T0end[which(Ttraj$SSS %in% c("101", "011"))]  <- Ttraj$T02[which(Ttraj$SSS  %in% c("101", "011"))] 
+
+Ttraj[1:10,]
+
+
+
+
+
+
+#################################################################
+###                                                           ###
+### Estimating quantities of interest from the simulated data ###
+###                                                           ###
+#################################################################
+
+                  ### - - - - - - - - - - - - - - - - ###
+                  ###        Survival Analysis        ###
+                  ### - - - - - - - - - - - - - - - - ###
+require(survival)
+
+# S0=1 S1=0 S2=0 (censored)  S2=1 time to death
+Ttraj.10 <- Ttraj[which(Ttraj$SSS %in% c("100", "101")),]
+dim(Ttraj.10)
+Ttraj.10[1:10,]
+table(Ttraj.10$S2)
+table(Ttraj.10$SSS)
+  # Ttraj.10: subset of individuals who did not transition to S1
+
+# S0=0 S1=1 S2=0 (censored)  S2=1 time to death
+Ttraj.01 <- Ttraj[which(Ttraj$SSS %in% c("010", "011")),]
+dim(Ttraj.01)
+Ttraj.01[1:10,]
+table(Ttraj.01$S2)
+table(Ttraj.01$SSS)
+  # Ttraj.01: subset of trajectories from S1 until death or censoring
+
+
+#####################################################
+#                                                   #
+# Survival Analysis based on simulated trajectories #
+#                                                   #
+#####################################################
+km_10 <- survfit(Surv(T0end, S2) ~ 1, data = Ttraj.10)
+summary(km_10)$table
+plot(km_10, xlab="Time", ylab = "Survival Probability", main=c("Observed Survival for individuals", "who did not transition to S1"))
+
+
+
+km_01 <- survfit(Surv(T0end, S2) ~ 1, data = Ttraj.01)
+summary(km_01)$table
+plot(km_01, xlab="Time", ylab = "Survival Probability", main=c("Observed Survival from S1"))
+
+
+
+
+# Survival probability for the entire simulated dataset
+km_all <- survfit(Surv(T0end, S2) ~ 1, data = Ttraj)
+plot(km_all, col=c("red"), main="Kaplan-Meier Curves; Overall Mortality")
+summary(km_all)$table
+
+
+
+
+
+
+
+
+
+                  ### - - - - - - - - - - - - - - - - ###
+                  ###        Number of Events         ###
+                  ### - - - - - - - - - - - - - - - - ###
+Ttraj[1:10,]
+table(Ttraj$SSS)
+
+sum(Ttraj$S0)
+sum(Ttraj$S1)
+sum(Ttraj$S2)
+
+# Number of deaths due to the disease SSS == "011"
+sum(Ttraj$SSS == "011")
+
+# Probability of transitioning from S0 to S1 #
+sum(Ttraj$SSS == "011")/sum(Ttraj$SSS %in% c("011", "010") )
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+#%#   - - - - - - - - - - - - - - - - - - - - - - - - -    #%#
+#%#                                                        #%#
+#%#   Function for implementing the continuous-time MSM    #%#
+#%#                                                        #%#
+#%#   - - - - - - - - - - - - - - - - - - - - - - - - -    #%#
+require(survival)
+
+# MSM_contT model parameters: a, b, c, d   (indicating parameters of the time distributions used in the model)
+
+MSM_contT <- function(N, a, b, c, d, tpred)
+{
+  # a=0.125
+  # b=1.7
+  # c=5.4
+  # d=1.37
+
+t01 <- rexp(N, a)
+t02 <- rweibull(N, b, c)
+t12 <- rexp(N, d)
+Ttraj <- data.frame("Tpred"=tpred, "T01"=t01, "T02"=t02, "T12"=t12, "S0"=NA, "S1"=NA, "S2"=NA)
+
+Ttraj$S0    <- 1*(Ttraj$Tpred < Ttraj$T01 & Ttraj$T01<Ttraj$T02 | Ttraj$Tpred > Ttraj$T02 & Ttraj$T01>Ttraj$T02 | Ttraj$Tpred < Ttraj$T02 & Ttraj$T01>Ttraj$T02)
+Ttraj$S1    <- 1*(Ttraj$T02>Ttraj$T01 & Ttraj$Tpred>Ttraj$T01)
+Ttraj$S2    <- 1*(Ttraj$Tpred>Ttraj$T02 & Ttraj$T02<Ttraj$T01 |  Ttraj$T01<Ttraj$T02 & Ttraj$Tpred>Ttraj$T01+Ttraj$T12)
+
+Ttraj$Scens  <- 1*(Ttraj$S2==0)
+Ttraj$SSS    <- paste(Ttraj$S0,Ttraj$S1,Ttraj$S2, sep = "")
+
+# Create Time to event Variables  
+Ttraj$T0end <- NA
+Ttraj$T0end[which(Ttraj$SSS %in% c("100", "010"))]  <- Ttraj$Tpred[which(Ttraj$SSS  %in% c("100", "010"))]
+Ttraj$T0end[which(Ttraj$SSS %in% c("101", "011"))]  <- Ttraj$T02[which(Ttraj$SSS  %in% c("101", "011"))] 
+
+
+### Estimating quantities of interest from the simulated data ###
+                  ### - - - - - - - - - - - - - - - - ###
+                  ###        Survival Analysis        ###
+                  ### - - - - - - - - - - - - - - - - ###
+# S0=1 S1=0 S2=0 (censored)  S2=1 time to death
+Ttraj.10 <- Ttraj[which(Ttraj$SSS %in% c("100", "101")),]
+# S0=0 S1=1 S2=0 (censored)  S2=1 time to death
+Ttraj.01 <- Ttraj[which(Ttraj$SSS %in% c("010", "011")),]
+
+if(nrow(Ttraj.10)!=0){
+km_10 <- survfit(Surv(T0end, S2) ~ 1, data = Ttraj.10)
+Tmedian_10 <- summary(km_10)$table["median"]
+    }  else Tmedian_10 <- 0
+
+if(nrow(Ttraj.01)!=0){
+km_01 <- survfit(Surv(T0end, S2) ~ 1, data = Ttraj.01)
+Tmedian_01 <- summary(km_01)$table["median"]
+    }  else Tmedian_01 <- 0
+
+                  ### - - - - - - - - - - - - - - - - ###
+                  ###        Number of Events         ###
+                  ### - - - - - - - - - - - - - - - - ###
+# Number of deaths due to the disease SSS == "011"
+# sum(Ttraj$SSS == "011")
+sss <-  table(Ttraj$SSS)
+# Probability of transitioning from S0 to S1 #
+p01 <- sum(Ttraj$SSS == "011")/sum(Ttraj$SSS %in% c("011", "010") )
+
+
+return(list("Ttraj" = Ttraj, "status"=sss, "p01"=p01, "Tmedian_10"=Tmedian_10, "Tmedian_01"=Tmedian_01))
+
+}
+
+
+
+# Examples for different model parameters:
+    set.seed(33)
+    yy <- MSM_contT (N=10000, a=0.125, b=1.1, c=5.4, d=1.37, tpred=7)
+    yy$status
+    yy$p01
+
+    set.seed(33)
+    yy <- MSM_contT (N=10000, a=0.1, b=2.1, c=7.4, d=0.37, tpred=7)
+    yy$status
+    yy$p01
+
+    set.seed(33)
+    yy <- MSM_contT (N=1000, a=0.3, b=3.7, c=5.2, d=0.35, tpred=7)
+    yy$status
+    yy$p01
+
+
+
+
+
+
+
+
+#%#  - - - - - - - - - - - - - - - - - - - - - - - #%#
+#%#                                                #%#  
+#%#  Find a, b Beta parameters given mean and var  #%#
+#%#                                                #%#  
+#%#  - - - - - - - - - - - - - - - - - - - - - - - #%#
+
+find_beta_params <- function(mean, variance) {
+  alpha <- ((mean * (1 - mean)) / variance - 1) * mean
+  beta <- ((mean * (1 - mean)) / variance - 1) * (1 - mean)
+  return(c(alpha = alpha, beta = beta))
+}
+
+# Example 
+find_beta_params(mean = 0.5, variance = 0.02)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+# Estimate transition probability p01 from model simulations
+# using Monte Carlo Simulations :
+set.seed(33)
+Y <- c()
+B=100
+for (i in 1:B) {
+    yy <- MSM_contT (N=1000, a=0.1, b=2.1, c=7.4, d=0.37, tpred=7)
+    Y[i] <- yy$p01
+}
+
+
+Y <- sort(Y)
+mean(Y)
+var(Y)
+find_beta_params(mean = mean(Y), variance = var(Y))
+hist(Y, freq = FALSE, ylim = c(0,20), main = "Histogram of p01")
+  lines(seq(min(Y), max(Y),length.out=NROW(Y)), dbeta(Y, 300, 104) , lty=2, col="red", lwd=3)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+#%#                        #%#
+#%#   Plotting Functions   #%#
+#%#                        #%#
+# Plot Exponential:
+plot.exp <- function(N, a){
+x = sort(rexp(N, a))
+y = dexp(x)
+plot(x, y, type = "l", main = paste("Mean=", round(mean(x), 3)))
+}
+
+plot.exp(10000, 0.1)
+plot.exp(10000, 0.3)
+plot.exp(10000, 0.45)
+plot.exp(10000, 2.5)
+
+
+plot.exp(10000, 0.37)
+
+
+# Plot Weibull:
+plot.weibull <- function(N, b, c){
+x = sort(rweibull(N, shape=b, scale=c))
+y = dweibull(x, shape=b, scale=c)
+plot(x, y, type = "l", main = paste("Mean=", round(mean(x), 3)))
+}
+
+plot.weibull(10000, b=1.7, c=3.8)
+plot.weibull(10000, b=1.8, c=2.8)
+
+
+
+# Plot Beta:
+plot.beta <- function(N, a, b){
+x = sort(rbeta(N, shape1=a, shape2=b))
+y = dbeta(x, shape1=a, shape2=b)
+plot(x, y, type = "l", main = paste("Mean=", round(mean(x), 3)))
+}
+
+
+plot.beta(10000, a=1.2, b=3.5)
+
+
+
+# Plot Gamma:
+plot.gamma <- function(N, a, g){
+x = sort(rgamma(N, shape=a, scale=g))
+y = dgamma(x, shape=a, scale=g)
+plot(x, y, type = "l", main = paste("Mean=", round(mean(x), 3)))
+}
+
+plot.gamma(10000, a=0.7, g=1.1)
+
+
+
+
+plot.weibull(10000, b=1.7, c=3.8)
+plot.gamma(10000, a=2.7, g=1.2)
+
+
+
+
+plot.weibull(10000, b=2.1, c=7.4)
+plot.gamma(10000, a=5.7, g=1.1)
+
+
+```
+
+
+
+
+
+
+
+
+
+
+
+# Calibration of an MSM
+
+```{r}
+# Function for running the continuous time MSM:
+# MSM_contT <- function(N, a, b, c, d, tpred)
+
+# Suppose we want to calibrate the b coefficient from the probability distribution {t02 <- rweibull(N, b, c)}
+
+
+
+
+
+# Approximate Bayesian Computation # 
+
+####  - - - - - - - - - - - - - - - - #### 
+#1.#  [Start] Simulate the "TRUTH" :  ####
+####  - - - - - - - - - - - - - - - - #### 
+# Estimate transition probability p01 from model simulations:
+set.seed(33)
+Y         <- c()
+Ymedian01 <- c()
+B=500
+for (i in 1:B) {
+cat("B=", i, "\n")
+    yy <- MSM_contT (N=1000, a=0.1, b=2.1, c=7.4, d=0.37, tpred=7)
+    Y[i]         <- yy$p01
+    Ymedian01[i] <- yy$Tmedian_01
+}
+
+
+# Transition probability from S0 to S1
+Y <- sort(Y)
+mean(Y)
+var(Y)
+find_beta_params(mean = mean(Y), variance = var(Y))
+hist(Y, freq = FALSE, ylim = c(0,20), main = expression(paste("Histogram of ", p["01"])) , xlab="p01")
+  lines(seq(min(Y), max(Y),length.out=NROW(Y)), dbeta(Y, 300, 104) , lty=2, col="red", lwd=3)
+
+
+# Median Survival Time from S0 to S1
+Ymedian01 <- sort(Ymedian01)
+mean(Ymedian01)
+var(Ymedian01)
+hist(Ymedian01, freq = FALSE, ylim = c(0,3), main = "Histogram of median(T01)")
+  lines(seq(min(Ymedian01), max(Ymedian01), length.out=NROW(Ymedian01)), dnorm(Ymedian01, mean(Ymedian01), sqrt(var(Ymedian01))) , lty=2, col="red", lwd=3)
+####  - - - - - - - - - - - - - - - - #### 
+#1.#    [End] Simulate the "TRUTH" :  ####
+####  - - - - - - - - - - - - - - - - #### 
+
+
+
+
+
+
+
+###################################
+###                             ###
+###    Calibration Algorithm    ###
+###                             ###
+###################################
+
+
+# - - - - - - - - - - - - - - - - - - - - - - - - - - - #
+# Calibrate theta == b   (from the t02 distribution)    #
+# Prior distribution for b : Uniform (0,3)              #
+# u1 <- runif(0,3)                                      #
+# - - - - - - - - - - - - - - - - - - - - - - - - - - - #
+
+
+set.seed(7129384)
+rhoY_Ysim <- c()
+RES.clbr <-   data.frame("bprop"=NULL, "rhoY_Ysim"=NULL)
+M=1000
+for (m in 1:M)
+{
+# b=2.1
+cat("M=", m, "\n")
+
+bprop <- runif(1,0,3)
+Ysim <- c()
+B=100
+for (i in 1:B) {
+cat("M=", m, "B=", i, "\n")
+    yy <- MSM_contT (N=1000, a=0.1, b=bprop, c=7.4, d=0.37, tpred=7)
+    Ysim[i] <- yy$Tmedian_01
+}
+# Calculate discrepancy rho(Yobs,Ysim) (e.g., based on the median survival time T01)
+rhoY_Ysim <- mean(Ymedian01) - mean(Ysim)
+res.clbr  <- data.frame("bprop"=bprop, "rhoY_Ysim"=rhoY_Ysim)
+RES.clbr <- rbind(RES.clbr, res.clbr)
+}
+
+
+      # write.csv(RES.clbr, "RES.clbr.csv", row.names=F)
+
+
+
+RES.clbr <- read.csv("RES.clbr.csv")
+dim(RES.clbr)
+RES.clbr[1:5,]
+min(RES.clbr$rhoY_Ysim)
+max(RES.clbr$rhoY_Ysim)
+summary(RES.clbr$rhoY_Ysim)
+
+# mean(Ymedian01) ; from the simulated "Truth"
+RES.clbr$Tmedian01 <- RES.clbr$rhoY_Ysim + mean(Ymedian01)
+
+RES.clbr$ABCsample <- 1*abs(RES.clbr$rhoY_Ysim)<0.1
+table(RES.clbr$ABCsample)
+RES.clbr[1:10,]
+
+ABC_b_sample <- RES.clbr$bprop[which(RES.clbr$ABCsample == 1)]
+summary(ABC_b_sample)
+NROW(ABC_b_sample)
+NROW(Ymedian01)
+
+hist(ABC_b_sample, xlab = "Parameter b", main="Histogram of ABC estimate of parameter b", xlim=c(1.5,3))
+  abline(v=2.1, lwd=3, col="blue")
+  abline(v=mean(ABC_b_sample), lwd=3, col="red")
+  abline(v=summary(ABC_b_sample)[2], lwd=3, col="red", lty=2)
+  abline(v=summary(ABC_b_sample)[5], lwd=3, col="red", lty=2)
+legend("topright", legend=c("True b value", "ABC estimate of b"), col=c("blue", "red"), bty="n", lwd = 7)
+
+
+
+
+ABC_Tmedian01_sample <- RES.clbr$Tmedian01[which(RES.clbr$ABCsample == 1)]
+summary(ABC_Tmedian01_sample)
+
+hist(ABC_Tmedian01_sample, xlab = "Median survival time from S0 to S1", main=c("Histogram of Tmedian01 based on ABC estimate",  "for the calibrated parameter b"), xlim=c(7.5, 7.9), ylab="")
+#hist(ABC_Tmedian01_sample, xlab = "Median survival time from S0 to S1", main=c("Histogram of Tmedian01 based on ABC estimate",  "for the calibrated parameter b"), xlim=c(7.5, 7.9), ylab="", freq = F)
+#title(ylab = expression(paste("Posterior predictive distribution of Tmedian01 ", " (", tilde(Y), ")")), line=2)
+title(ylab ="Posterior predictive distribution of Tmedian01", line=2)
+  abline(v=mean(Ymedian01), lwd=4, col="green")
+  abline(v=mean(ABC_Tmedian01_sample), lwd=3, col="red")
+  abline(v=summary(ABC_Tmedian01_sample)[2], lwd=3, col="red", lty=2)
+  abline(v=summary(ABC_Tmedian01_sample)[5], lwd=3, col="red", lty=2)
+legend("topright", legend=c("True Tmedian01 value", "Simulated Tmedian01 (ABC b.est)"), col=c("green", "red"), bty="n", lwd = 7)
+
+
+
+#hist(Ymedian01, add=T, border = "blue", freq = F)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+# - - - - - - - - - - - - - - - - - - - - - - - - - - - #
+# Calibrate theta1 == a   (from the t01 distribution)   #
+#       and theta2 == b   (from the t02 distribution)   #
+# Prior distribution for a : Uniform (0,0.3)            #
+# u1 <- runif(0,0.3)                                    #
+# Prior distribution for b : Uniform (0,3)              #
+# u2 <- runif(0,3)                                      #
+# - - - - - - - - - - - - - - - - - - - - - - - - - - - #
+set.seed(257438)
+rhoY_Ysim <- c()
+RES.clbr_ab <-   data.frame("bprop"=NULL, "rhoY_Ysim"=NULL)
+M=1000
+for (m in 1:M)
+{
+# b=2.1
+cat("M=", m, "\n")
+
+aprop <- runif(1,0,0.3)
+bprop <- runif(1,0,3)
+Ysim <- c()
+B=100
+for (i in 1:B) {
+cat("M=", m, "B=", i, "\n")
+    yy <- MSM_contT (N=1000, a=aprop, b=bprop, c=7.4, d=0.37, tpred=7)
+    Ysim[i] <- yy$Tmedian_01
+}
+# Calculate discrepancy rho(Yobs,Ysim) (e.g., based on the median survival time T01)
+rhoY_Ysim <- mean(Ymedian01) - mean(Ysim)
+res.clbr_ab  <- data.frame("aprop"=aprop, "bprop"=bprop, "rhoY_Ysim"=rhoY_Ysim)
+RES.clbr_ab  <- rbind(RES.clbr_ab, res.clbr_ab)
+}
+
+dim(RES.clbr_ab)
+# 1000  3
+
+      # write.csv(RES.clbr_ab, "RES.clbr_ab.csv", row.names=F)
+
+
+RES.clbr_ab <- read.csv("RES.clbr_ab.csv", header = TRUE)
+dim(RES.clbr_ab)
+RES.clbr_ab[1:5,]
+min(RES.clbr_ab$rhoY_Ysim, na.rm = T)
+max(RES.clbr_ab$rhoY_Ysim, na.rm = T)
+summary(RES.clbr_ab$rhoY_Ysim)
+
+
+# mean(Ymedian01) ; from the simulated "Truth"
+RES.clbr_ab$Tmedian01 <- RES.clbr_ab$rhoY_Ysim + mean(Ymedian01, na.rm=F)
+
+
+RES.clbr_ab$ABCsample <- 1*abs(RES.clbr_ab$rhoY_Ysim)<0.1
+table(RES.clbr_ab$ABCsample)
+RES.clbr_ab[1:10,]
+
+ABC_ab_sample.a <- RES.clbr_ab$aprop[which(RES.clbr_ab$ABCsample == 1)]
+summary(ABC_ab_sample.a)
+NROW(ABC_ab_sample.a)
+
+hist(ABC_ab_sample.a, xlab = "Parameter a", main="Histogram of ABC(ab) estimate of parameter a", xlim=c(-0.1,0.4))
+  abline(v=0.1, lwd=3, col="blue")
+  abline(v=mean(ABC_ab_sample.a), lwd=3, col="green")
+  abline(v=summary(ABC_ab_sample.a)[2], lwd=3, col="green", lty=2)
+  abline(v=summary(ABC_ab_sample.a)[5], lwd=3, col="green", lty=2)
+legend("topright", legend=c("True a value", "ABC estimate of a"), col=c("blue", "green"), bty="n", lwd = 7)
+
+
+
+ABC_ab_sample.b <- RES.clbr_ab$bprop[which(RES.clbr_ab$ABCsample == 1)]
+summary(ABC_ab_sample.b)
+NROW(ABC_ab_sample.b)
+
+hist(ABC_ab_sample.b, xlab = "Parameter b", main="Histogram of ABC(ab) estimate of parameter b", xlim=c(1,3.5))
+  abline(v=2.1, lwd=3, col="blue")
+  abline(v=mean(ABC_ab_sample.b), lwd=3, col="red")
+  abline(v=summary(ABC_ab_sample.b)[2], lwd=3, col="red", lty=2)
+  abline(v=summary(ABC_ab_sample.b)[5], lwd=3, col="red", lty=2)
+legend("topright", legend=c("True b value", "ABC estimate of b"), col=c("blue", "red"), bty="n", lwd = 7)
+
+
+
+
+
+ABC_ab_Tmedian01_sample <- RES.clbr_ab$Tmedian01[which(RES.clbr_ab$ABCsample == 1)]
+summary(ABC_ab_Tmedian01_sample)
+
+hist(ABC_ab_Tmedian01_sample, xlab = "Median survival time from S0 to S1", main=c("Histogram of Tmedian01 based on ABC estimate",  "for the calibrated parameters a,b"), xlim=c(7.5, 7.9), ylab="")
+#title(ylab = expression(paste("Posterior predictive distribution of Tmedian01 ", " (", tilde(Y), ")")), line=2)
+title(ylab ="Posterior predictive distribution of Tmedian01", line=2)
+  abline(v=mean(Ymedian01), lwd=4, col="green")
+  abline(v=mean(ABC_ab_Tmedian01_sample), lwd=3, col="red")
+  abline(v=summary(ABC_ab_Tmedian01_sample)[2], lwd=3, col="red", lty=2)
+  abline(v=summary(ABC_ab_Tmedian01_sample)[5], lwd=3, col="red", lty=2)
+legend("topright", legend=c("True Tmedian01 value", "Simulated Tmedian01 (ABC ab.est)"), col=c("green", "red"), bty="n", lwd = 7)
+
+
+
+
+```
+
+
+
+
+
+
+
+
+
+
